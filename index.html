@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+<title>Brasa Región</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#071421;font-family:system-ui,-apple-system,sans-serif;color:#fff;touch-action:none}canvas{display:block;width:100%;height:100%}
+#hud{position:fixed;inset:0;pointer-events:none}.topbar{position:absolute;top:16px;left:16px;display:flex;gap:8px}.chip{background:rgba(7,20,33,.88);border:2px solid rgba(255,255,255,.16);border-radius:14px;padding:9px 12px;box-shadow:0 5px 18px #0005;font-weight:800;font-size:14px}.chip b{color:#ffcf38}.zone{position:absolute;top:17px;left:50%;transform:translateX(-50%);text-align:center;text-shadow:0 2px 6px #000}.zone strong{display:block;font-size:18px}.zone span{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#a7b7c5}
+#dialog{position:absolute;left:50%;bottom:18px;transform:translateX(-50%) translateY(140px);width:min(680px,calc(100% - 28px));background:rgba(8,24,36,.96);border:3px solid #dbe8e7;border-radius:16px;padding:16px 18px;box-shadow:0 14px 40px #0009;transition:.25s;pointer-events:auto}#dialog.show{transform:translateX(-50%) translateY(0)}#dialog h3{margin:0 0 5px;font-size:17px}#dialog p{margin:0;color:#dce7ea;line-height:1.35;font-size:14px}#actions{display:none;margin-top:12px;grid-template-columns:repeat(3,1fr);gap:8px}#actions button{border:0;border-radius:10px;padding:11px 5px;font-weight:900;color:#fff;cursor:pointer}#actions button:nth-child(1){background:#e24a3b}#actions button:nth-child(2){background:#2e87a1}#actions button:nth-child(3){background:#6d5eb8}
+#joystick{position:absolute;left:22px;bottom:24px;width:126px;height:126px;border-radius:50%;background:rgba(7,20,33,.48);border:2px solid rgba(255,255,255,.12);pointer-events:auto;display:none}#stick{position:absolute;left:38px;top:38px;width:50px;height:50px;border-radius:50%;background:rgba(235,246,238,.78);border:3px solid #fff;box-shadow:0 4px 12px #0006}#interact{position:absolute;right:24px;bottom:38px;width:78px;height:78px;border-radius:50%;background:#ef5a43;border:4px solid rgba(255,255,255,.85);font-weight:1000;font-size:13px;color:#fff;pointer-events:auto;display:none;box-shadow:0 6px 20px #0008}
+#title{position:absolute;inset:0;background:radial-gradient(circle at 70% 35%,#f49a44 0,#da5a36 24%,#173d4a 25%,#071421 68%);display:flex;align-items:center;justify-content:center;transition:.5s;pointer-events:auto}#title.hidden{opacity:0;pointer-events:none} .logo{text-align:center;text-shadow:0 5px 20px #000}.logo .mark{font-size:62px}.logo h1{font-size:clamp(42px,8vw,82px);line-height:.82;margin:12px 0 8px;color:#ffe2a1;letter-spacing:-4px}.logo h1 span{display:block;font-size:.48em;color:#ff6848;letter-spacing:8px}.logo button{margin-top:24px;border:3px solid #fff;border-radius:999px;background:#e94f3d;color:#fff;padding:14px 38px;font-size:16px;font-weight:900;box-shadow:0 8px 25px #0007;cursor:pointer}
+#toast{position:absolute;top:72px;left:50%;transform:translateX(-50%) translateY(-30px);background:#ffe47a;color:#3d2d16;border-radius:999px;padding:9px 16px;font-weight:900;opacity:0;transition:.25s}#toast.show{opacity:1;transform:translateX(-50%)}
+@media(pointer:coarse),(max-width:900px){#joystick,#interact{display:block}.topbar{top:10px}.chip{padding:7px 9px;font-size:12px}.zone{top:13px}.zone strong{font-size:15px}#dialog{bottom:130px}}
+@media(max-width:600px){.zone{display:none}.topbar{right:10px}.topbar .chip:last-child{display:none}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+  <div class="topbar"><div class="chip">✦ <b id="money">800</b></div><div class="chip">🧢 <span id="count">1</span> bestia</div></div>
+  <div class="zone"><strong id="zoneName">Pueblo Brasa</strong><span id="zoneSub">Ruta inicial</span></div>
+  <div id="toast">¡Criatura salvaje!</div>
+  <div id="dialog"><h3 id="dlgTitle">Alcalde Nilo</h3><p id="dlgText">Bienvenido a Brasa. Explora la hierba alta y encuentra una criatura salvaje.</p><div id="actions"><button id="atk">ATACAR</button><button id="capture">CAPTURAR</button><button id="escape">HUIR</button></div></div>
+  <div id="joystick"><div id="stick"></div></div><button id="interact">A</button>
+  <div id="title"><div class="logo"><div class="mark">🔥</div><h1>BRASA<span>REGIÓN</span></h1><button id="start">NUEVA AVENTURA</button></div></div>
+</div>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');let W,H,DPR;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*DPR;canvas.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',resize);resize();
+const world={w:100,h:100};let player={x:50,y:70,dir:0,step:0},keys={},joystick={x:0,y:0,active:false},camera={x:50,y:55},started=false,battle=null,dialogTimer=0,counts=1,money=800;
+const rng=(a,b)=>a+Math.random()*(b-a);const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const trees=[];for(let i=0;i<150;i++){let x=rng(3,97),y=rng(5,95);if(Math.abs(x-50)>5||y<64||y>75)trees.push({x,y,s:rng(.8,1.25)})}
+const flowers=Array.from({length:55},()=>({x:rng(5,95),y:rng(7,93),c:['#ffe45c','#d99cff','#ff9ba7'][Math.floor(rng(0,3))]}));
+const buildings=[{x:22,y:55,w:12,h:9,c:'#ef9b55',roof:'#783d35'},{x:67,y:37,w:14,h:10,c:'#73b7b2',roof:'#d95c48'}];
+function project(x,y,z=0){let sx=(x-camera.x)*38+W/2,sy=(y-camera.y)*38+H*.58-z*18;return {x:sx,y:sy}}
+function poly(points,fill,stroke){ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.stroke()}}
+function drawGround(){let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#8bd0dd');g.addColorStop(.55,'#c8e1af');g.addColorStop(1,'#7eb262');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ // soft isometric world floor
+ ctx.save();ctx.beginPath();ctx.rect(0,0,W,H);ctx.clip();
+ for(let y=0;y<world.h;y+=2)for(let x=0;x<world.w;x+=2){let p=project(x,y);if(p.x<-30||p.x>W+30||p.y<-30||p.y>H+30)continue;let tile=((x+y)%4===0?'#80b85f':'#89bf67');ctx.fillStyle=tile;ctx.fillRect(p.x-25,p.y-16,54,34)}
+ // water/paths
+ ctx.globalAlpha=.85;ctx.fillStyle='#74c3cf';for(let y=4;y<92;y+=2){let p=project(88,y);ctx.fillRect(p.x-18,p.y-17,38,38)}ctx.globalAlpha=1;
+ ctx.fillStyle='#cfae72';for(let y=20;y<78;y+=2){let p=project(50,y);ctx.fillRect(p.x-28,p.y-18,58,38)}
+ ctx.restore();
+}
+function drawTree(t){let p=project(t.x,t.y,t.s);if(p.x<-80||p.x>W+80||p.y<-80||p.y>H+100)return;let s=14*t.s;ctx.fillStyle='#70472f';ctx.fillRect(p.x-3*s/10,p.y-18*s/10,6*s/10,28*s/10);ctx.fillStyle='#28583b';ctx.beginPath();ctx.arc(p.x,p.y-21*s/10,13*s/10,0,7);ctx.fill();ctx.fillStyle='#3f7d45';ctx.beginPath();ctx.arc(p.x-7*s/10,p.y-25*s/10,10*s/10,0,7);ctx.fill();ctx.beginPath();ctx.arc(p.x+7*s/10,p.y-24*s/10,9*s/10,0,7);ctx.fill()}
+function drawBuilding(b){let p=project(b.x,b.y);ctx.fillStyle='rgba(30,38,35,.18)';ctx.beginPath();ctx.ellipse(p.x,p.y+35,40,12,0,0,7);ctx.fill();poly([{x:p.x-42,y:p.y+20},{x:p.x+42,y:p.y+20},{x:p.x+42,y:p.y-38},{x:p.x-42,y:p.y-38}],b.c);poly([{x:p.x-48,y:p.y-36},{x:p.x,y:p.y-66},{x:p.x+48,y:p.y-36}],b.roof);ctx.fillStyle='#342e2a';ctx.fillRect(p.x-10,p.y-4,20,24);ctx.fillStyle='#ffe9a4';ctx.fillRect(p.x-31,p.y-24,13,12)}
+function drawPlayer(){let p=project(player.x,player.y,0);ctx.save();ctx.translate(p.x,p.y);let bob=Math.sin(player.step*8)*2;ctx.translate(0,bob);ctx.fillStyle='rgba(21,38,38,.25)';ctx.beginPath();ctx.ellipse(0,13,12,5,0,0,7);ctx.fill();ctx.fillStyle='#26343d';ctx.fillRect(-10,1,7,12);ctx.fillRect(3,1,7,12);ctx.fillStyle='#e9aa78';ctx.beginPath();ctx.arc(0,-13,9,0,7);ctx.fill();ctx.fillStyle='#e94f3d';ctx.beginPath();ctx.moveTo(-12,-6);ctx.lineTo(12,-6);ctx.lineTo(8,3);ctx.lineTo(-8,3);ctx.closePath();ctx.fill();ctx.fillStyle='#f5c94a';ctx.fillRect(-12,-8,24,5);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(-7,-14,3,0,7);ctx.fill();ctx.restore()}
+function drawWild(){if(battle)return;let p=project(player.x+3,player.y-5);ctx.fillStyle='#b47a46';ctx.beginPath();ctx.arc(p.x,p.y,7,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(p.x-4,p.y-4,2,0,7);ctx.fill()}
+function render(){drawGround();[...flowers].sort((a,b)=>a.y-b.y).forEach(f=>{let p=project(f.x,f.y);ctx.fillStyle=f.c;ctx.fillRect(p.x-2,p.y-2,4,4)});let objs=[...trees.map(t=>({...t,type:'tree'})),...buildings.map(b=>({...b,type:'building'})),{x:player.x,y:player.y,type:'player'}].sort((a,b)=>a.y-b.y);objs.forEach(o=>o.type==='tree'?drawTree(o):o.type==='building'?drawBuilding(o):drawPlayer());requestAnimationFrame(update)}
+function update(){if(started&&!battle){let dx=(keys.ArrowRight||keys.d?1:0)-(keys.ArrowLeft||keys.a?1:0)+joystick.x,dy=(keys.ArrowDown||keys.s?1:0)-(keys.ArrowUp||keys.w?1:0)+joystick.y;let len=Math.hypot(dx,dy)||1;dx/=len;dy/=len;if(Math.abs(dx)+Math.abs(dy)>0){let nx=clamp(player.x+dx*.09,3,96),ny=clamp(player.y+dy*.09,5,94);if(!buildings.some(b=>nx>b.x-b.w/2-2&&nx<b.x+b.w/2+2&&ny>b.y-b.h/2-2&&ny<b.y+b.h/2+2)){player.x=nx;player.y=ny;player.step+=.1;if(Math.abs(dx)>Math.abs(dy))player.dir=dx>0?1:-1;else player.dir=dy>0?2:-2;if(player.y<25)zone('Ruta Hierba','Campo salvaje');else if(player.y>80)zone('Bosque Umbral','Zona misteriosa');else zone('Pueblo Brasa','Ruta inicial');if(player.y<48&&player.y>42&&Math.random()<.008)encounter()}}}camera.x+=(player.x-camera.x)*.08;camera.y+=(player.y-camera.y)*.08;render()}
+function zone(n,s){document.getElementById('zoneName').textContent=n;document.getElementById('zoneSub').textContent=s}
+function showDialog(title,text,actions=false){document.getElementById('dlgTitle').textContent=title;document.getElementById('dlgText').textContent=text;document.getElementById('dialog').classList.add('show');document.getElementById('actions').style.display=actions?'grid':'none'}
+function encounter(){battle={hp:28,max:28,enemy:22,enemyMax:22,turn:true};showDialog('¡Criatura salvaje!','Una Emberita salvaje se interpone en tu camino.',true);document.getElementById('toast').classList.add('show');setTimeout(()=>document.getElementById('toast').classList.remove('show'),1400)}
+function attack(){if(!battle)return;battle.enemy=Math.max(0,battle.enemy-rng(5,10)|0);if(battle.enemy<=0)return win();showDialog('Tu Emberita','Usaste llamarada. (-'+(battle.hp-battle.hp).toFixed(0)+')');setTimeout(enemyTurn,650)}
+function enemyTurn(){if(!battle)return;battle.hp=Math.max(0,battle.hp-rng(4,8)|0);showDialog('Emberita salvaje','La criatura contraataca. Tu equipo pierde algo de energía.');if(battle.hp<=0){showDialog('Recuperación','Tu criatura regresó con poco ánimo. ¡Prueba de nuevo!');setTimeout(()=>endBattle(false),1000)}}
+function capture(){if(!battle)return;let chance=.35+battle.enemy/battle.enemyMax*.45;if(Math.random()<chance){counts++;document.getElementById('count').textContent=counts;win('¡Capturada!')}else{showDialog('Intento fallido','La criatura se resistió a la captura.');setTimeout(enemyTurn,700)}}
+function win(text){showDialog(text||'¡Victoria!','Ganaste 120 monedas y experiencia por esta aventura.');money+=120;document.getElementById('money').textContent=money;setTimeout(()=>endBattle(true),1100)}
+function endBattle(){battle=null;document.getElementById('actions').style.display='none';showDialog('Ruta Hierba','La hierba susurra bajo tus pies.');setTimeout(()=>document.getElementById('dialog').classList.remove('show'),1200)}
+addEventListener('keydown',e=>{keys[e.key.toLower?e.key.toLower():e.key]=true;if(e.key==='Escape')endBattle()});addEventListener('keyup',e=>keys[e.key.toLower?e.key.toLower():e.key]=false);
+document.getElementById('start').onclick=()=>{started=true;document.getElementById('title').classList.add('hidden');showDialog('Alcalde Nilo','Bienvenido a Brasa. Explora la hierba alta y encuentra una criatura salvaje.');setTimeout(()=>document.getElementById('dialog').classList.remove('show'),4000)};
+document.getElementById('atk').onclick=attack;document.getElementById('capture').onclick=capture;document.getElementById('escape').onclick=()=>endBattle();
+document.getElementById('interact').onclick=()=>{if(!battle)showDialog('Cartel de viaje','NORTE: ruta salvaje · SUR: bosque umbral · OESTE: puerto');else document.getElementById('actions').style.display='grid'};
+const joy=document.getElementById('joystick'),stick=document.getElementById('stick');function joyMove(e){let r=joy.getBoundingRect?.()||joy.getBoundingClientRect(),t=e.touches?e.touches[0]:e,cx=r.left+r.width/2,cy=r.top+r.height/2;let dx=t.clientX-cx,dy=t.clientY-cy,l=Math.hypot(dx,dy),m=38;if(l>m){dx=dx/l*m;dy=dy/l*m}stick.style.transform=`translate(${dx}px,${dy}px)`;joystick.x=dx/m;joystick.y=dy/m}joy.addEventListener('pointerdown',e=>{joystick.active=true;joy.setPointerCapture(e.pointerId);joyMove(e)});joy.addEventListener('pointermove',e=>{if(joystick.active)joyMove(e)});function joyEnd(){joystick.active=false;joystick.x=joystick.y=0;stick.style.transform=''}joy.addEventListener('pointerup',joyEnd);joy.addEventListener('pointercancel',joyEnd);
+render();
+</script>
+</body>
+</html>
